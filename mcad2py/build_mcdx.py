@@ -603,7 +603,11 @@ def plot_block(reader: Reader, body: list[ast.stmt], i: int):
     grid = (isinstance(stmt, ast.Assign)
             and ast.unparse(stmt.targets[0]) == "(_X, _Y, _Z, _kind)"
             and _call_named(stmt.value, "resolve_plot_grid"))
-    if not grid and ast.unparse(stmt) != "_fig, _ax = plt.subplots()":
+    # Python 3.10 unparses the statement as ``(_fig, _ax) = ...``, later ones without
+    # the brackets. The target on its own has them in every version.
+    if not grid and not (isinstance(stmt, ast.Assign)
+                         and ast.unparse(stmt.targets[0]) == "(_fig, _ax)"
+                         and ast.unparse(stmt.value) == "plt.subplots()"):
         if implicit:
             raise Refused(f"line {stmt.lineno}: plot_domain() not followed by a plot")
         return None
