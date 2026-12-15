@@ -1,6 +1,6 @@
 """Shared helpers for the reference-worksheet tests.
 
-The house style (see CLAUDE.md) is: convert a ``references/*.mcdx``, **execute**
+The house style (see AGENTS.md) is: convert a ``references/*.mcdx``, **execute**
 the generated Python, and assert the values against Mathcad's cached
 ``result.xml``. That shape was copied by hand into most test modules; the pieces
 of it that were genuinely identical live here.

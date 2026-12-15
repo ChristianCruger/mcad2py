@@ -51,6 +51,28 @@ print(convert_file("worksheet.mcdx", fmt="py"))
 # Use include_header_footer=False to exclude this context.
 ```
 
+### Build a worksheet from Python (experimental)
+
+`mcad2py build` does the reverse: it writes a new `.mcdx` from a `.py` file.
+
+```bash
+mcad2py convert worksheet.mcdx -f py           # -> worksheet.py
+# edit worksheet.py
+mcad2py build worksheet.py -o new.mcdx         # --force replaces an existing file
+```
+
+- It reads the flat form that `convert -f py` writes, not arbitrary Python. It refuses code it
+  does not recognise, with an error, and then writes nothing. A notebook is not accepted.
+- It translates the form of the code and does not run it, and operators get their Mathcad
+  meaning: `*` between two vectors is a dot product. Check the result, for example by
+  converting the new worksheet back to Python.
+- Convert without `--no-prints` (the `print(...)` calls become Mathcad's inline `=`) and without
+  `--trace-source` (its notes become text regions).
+- The new file holds no results. Open it in Mathcad Prime to calculate it.
+- The layout is new: regions go in one column, in order. Pictures, page number fields and the
+  original formatting are not in the Python, so they are lost. A `# TODO unsupported` note
+  becomes a text region. Keep the original worksheet.
+
 ### Example
 
 A Mathcad region `f_cd := 30 MPa / 1.5 =` (displayed in MPa) becomes, in a notebook cell:

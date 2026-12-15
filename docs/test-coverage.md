@@ -1,10 +1,10 @@
 # Test coverage — which fixture pins which feature
 
 Per-test detail for the suite: what each `references/*.mcdx` fixture exercises, why it was added,
-and the documented divergences from Mathcad it records. Referenced from [CLAUDE.md](../CLAUDE.md) —
+and the documented divergences from Mathcad it records. Referenced from [AGENTS.md](../AGENTS.md) —
 read the entry for a test before changing it, and add one here when you add a fixture.
 
-The house style is in CLAUDE.md's Testing section: convert the sheet, **execute** the generated
+The house style is in AGENTS.md's Testing section: convert the sheet, **execute** the generated
 Python, and assert against Mathcad's cached `result.xml`.
 
 [tests/test_convert.py](../tests/test_convert.py) converts `references/plain_concrete_cohesion.mcdx`,
@@ -932,3 +932,20 @@ rewritten sheet; the byte-for-byte no-op sweep is the strongest evidence short o
 and one sheet written by this tool was confirmed by hand in Prime (see the schema note). The writable subset
 is numbers, units, `+ - * / **`, negation and names the sheet already uses — no calls, matrices,
 indices, ranges or programs, and no *new* Mathcad identifier.
+
+## tests/test_build_mcdx.py
+
+Covers `mcad2py/build_mcdx.py` and `mcad2py build`, the reverse converter.
+
+| Test | What it pins |
+|------|------|
+| `test_round_trip` (per sheet) | `.mcdx` -> `.py` -> `.mcdx` -> `.py` gives the same Python for every fixture. Blank lines are ignored, and codegen's `try` guard is taken off first: a built sheet has no cached errors |
+| `test_refused` | Python outside the flat dialect is refused, not half-read |
+| `test_malformed_input_is_an_error_not_a_traceback` | A half-matched shape gives one error line and no output file |
+| `test_grouped_comparisons_keep_their_value` | A chain and a comparison grouped on the right: the rebuilt sheet is run and the values compared. One grouped on the left is refused, since the IR holds it and the chain as the same tree |
+| `test_a_refused_forced_build_keeps_the_old_file` / `test_a_failed_replace_keeps_the_old_file` / `test_a_file_that_appears_during_the_build_is_kept` | The output is either complete or as it was |
+| `test_build_keeps_an_existing_file_unless_forced` | The likeliest output name is the worksheet the `.py` came from |
+| `test_build_reports_a_wrong_path` | A notebook input, an output that is not a `.mcdx`, a missing file |
+
+**What these do not reach.** No Mathcad Prime runs in CI, so nothing here proves that Prime opens or
+calculates a built sheet.

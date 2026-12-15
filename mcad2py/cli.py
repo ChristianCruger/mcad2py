@@ -1,4 +1,4 @@
-"""Command-line interface: ``mcad2py convert file.mcdx -o out.ipynb``."""
+"""Command-line interface: ``mcad2py convert file.mcdx`` and ``mcad2py build file.py``."""
 
 from __future__ import annotations
 
@@ -60,9 +60,24 @@ def main(argv: list[str] | None = None) -> int:
         help="exclude Mathcad header and footer context from the output.",
     )
 
+    bld = sub.add_parser(
+        "build",
+        help="build a .mcdx from a converted .py file (experimental)",
+        description="Build a new Mathcad Prime worksheet from a .py file in the form "
+        "'mcad2py convert -f py' writes. Experimental: code outside that form is "
+        "refused. The worksheet holds no results until Mathcad Prime calculates it.",
+    )
+    bld.add_argument("input", type=Path, help="path to the .py file")
+    bld.add_argument("-o", "--output", type=Path, required=True, help="the .mcdx file to write")
+    bld.add_argument(
+        "--force", action="store_true", help="replace the output file if it exists."
+    )
+
     args = parser.parse_args(argv)
     if args.command == "convert":
         return _run_convert(args)
+    if args.command == "build":
+        return _run_build(args)
     parser.error("unknown command")
     return 2
 
@@ -104,6 +119,30 @@ def _run_convert(args: argparse.Namespace) -> int:
 
     out_path.write_text(result, encoding="utf-8")
     print(f"wrote {out_path}")
+    return 0
+
+
+def _run_build(args: argparse.Namespace) -> int:
+    # Imported here: it pulls in the whole runtime, which `convert` doesn't need.
+    from .build_mcdx import Refused, build_file
+
+    error = None
+    if args.input.suffix.lower() != ".py":
+        error = f"{args.input} is not a .py file (a notebook cannot be built from)"
+    elif args.output.suffix.lower() != ".mcdx":
+        error = f"the output must be a .mcdx file, not {args.output}"
+    if error is None:
+        try:
+            count = build_file(args.input, args.output, force=args.force)
+        except FileExistsError:
+            # The likeliest name is the worksheet the .py was converted from.
+            error = f"{args.output} exists; use --force to replace it"
+        except (OSError, UnicodeDecodeError, Refused) as exc:
+            error = str(exc)
+    if error is not None:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(f"wrote {args.output} ({count} regions); open it in Mathcad Prime to calculate it")
     return 0
 
 
