@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Guidance for working in this repo.
 
@@ -8,9 +8,11 @@ Guidance for working in this repo.
 a **Jupyter notebook** (primary) or a `.py` script. Units are preserved with **Pint**. The end
 goal includes a Claude skill (`.claude/skills/read-mathcad/`) so Claude can read `.mcdx` files.
 
-**Global skill copy:** the skill is also installed as a plain copy at `~/.claude/skills/read-mathcad/`
-(no symlink — no admin rights). After any change under `.claude/skills/read-mathcad/`, refresh the copy:
-delete the global folder first, then `Copy-Item -Recurse .claude/skills/read-mathcad $HOME\.claude\skills\read-mathcad`
+**Global skill copies:** the skill is also installed as plain copies (no symlink — no admin rights) at
+`~/.claude/skills/read-mathcad/` (Claude Code) and `~/.gemini/config/skills/read-mathcad/` (Antigravity's
+global customization root). After any change under `.claude/skills/read-mathcad/`, refresh **both**:
+delete each global folder first, then `Copy-Item -Recurse .claude/skills/read-mathcad <dest>` for
+`$HOME\.claude\skills\read-mathcad` and `$HOME\.gemini\config\skills\read-mathcad`
 (without the delete, `Copy-Item` nests the new folder inside the old one).
 
 A `.mcdx` is a zip of XML; the math is stored as an expression tree, so conversion walks that

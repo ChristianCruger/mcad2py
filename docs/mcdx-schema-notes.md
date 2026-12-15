@@ -1,7 +1,7 @@
 # Confirmed Prime schema (from `references/.../worksheet.xml`)
 
 Detailed, confirmed notes on how PTC Mathcad Prime's `.mcdx` XML (`worksheet50`/`math50`) maps to
-this project's IR ([mcad2py/ir.py](../mcad2py/ir.py)). Referenced from [CLAUDE.md](../CLAUDE.md) —
+this project's IR ([mcad2py/ir.py](../mcad2py/ir.py)). Referenced from [AGENTS.md](../AGENTS.md) —
 read this file when parsing a new schema construct or debugging a parser edge case.
 
 ## Headers and footers (`header_footer.mcdx`)

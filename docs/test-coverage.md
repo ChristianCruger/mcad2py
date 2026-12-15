@@ -1,10 +1,10 @@
 # Test coverage — which fixture pins which feature
 
 Per-test detail for the suite: what each `references/*.mcdx` fixture exercises, why it was added,
-and the documented divergences from Mathcad it records. Referenced from [CLAUDE.md](../CLAUDE.md) —
+and the documented divergences from Mathcad it records. Referenced from [AGENTS.md](../AGENTS.md) —
 read the entry for a test before changing it, and add one here when you add a fixture.
 
-The house style is in CLAUDE.md's Testing section: convert the sheet, **execute** the generated
+The house style is in AGENTS.md's Testing section: convert the sheet, **execute** the generated
 Python, and assert against Mathcad's cached `result.xml`.
 
 [tests/test_convert.py](../tests/test_convert.py) converts `references/plain_concrete_cohesion.mcdx`,
