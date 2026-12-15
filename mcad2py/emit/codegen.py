@@ -343,7 +343,7 @@ def status_control_line(region: ir.StatusControl) -> str:
     return f"{STATUS_NOTE}{region.cached_value}.\n{line}"
 
 
-# The note above a status line; tools/py_to_mcdx.py reads it back.
+# The note above a status line; build_mcdx.py reads it back.
 STATUS_NOTE = "# Mathcad status control: the message is for the value "
 
 

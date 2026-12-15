@@ -1,8 +1,8 @@
-#!/usr/bin/env python3
-"""Proof of concept: build a new ``.mcdx`` from the Python mcad2py emits.
+"""The reverse converter: build a new ``.mcdx`` from the Python mcad2py emits.
 
-    python tools/py_to_mcdx.py sheet.py -o sheet.mcdx
-    python tools/recalc_mcdx.py sheet.mcdx          # let Prime fill result.xml
+    mcad2py build sheet.py -o sheet.mcdx
+
+Experimental.
 
 The input is the *flat* dialect ``mcad2py convert -f py`` writes:
 
@@ -16,8 +16,8 @@ The input is the *flat* dialect ``mcad2py convert -f py`` writes:
                                             lines carrying math are read
 * imports and the module docstring       -> skipped
 
-A comment *after* code on the same line (``# mcdx region 3`` from
-``--trace-source``) is not text and is ignored.
+A comment *after* code on the same line is not text and is ignored. The notes
+``--trace-source`` writes sit on their own lines, so they do become text.
 
 Also: programs (``def``), ranges, matrices, Σ/∫/d/dx (``summation``,
 ``range_sum``, ``integral``, ``double_integral``, ``derivative``), difference
@@ -43,7 +43,6 @@ no inverse. ``result.xml`` is written empty: Prime computes on open.
 
 from __future__ import annotations
 
-import argparse
 import ast
 import contextlib
 import base64
@@ -51,17 +50,15 @@ import gzip
 import io
 import itertools
 import re
-import sys
 import tokenize
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from mcad2py import ir  # noqa: E402
-from mcad2py.emit import mcdx_backend as mb  # noqa: E402
-from mcad2py.mapping import CONSTANTS, FUNCTIONS, GREEK, UNIT_ALIASES  # noqa: E402
+from . import ir, runtime
+from .emit import mcdx_backend as mb
+from .emit.codegen import expr_to_str
+from .mapping import CONSTANTS, FUNCTIONS, GREEK, UNIT_ALIASES
 
 
 class Refused(Exception):
@@ -107,7 +104,6 @@ _IDIOMS = {
 
 
 def _runtime_names() -> set[str]:
-    import mcad2py.runtime as runtime  # noqa: PLC0415
     return {n for n in dir(runtime)
             if not n.startswith("_") and callable(getattr(runtime, n))} - _IDIOMS
 
@@ -443,7 +439,6 @@ def comment_blocks(text: str) -> list[tuple[int, list[str]]]:
 
 
 def expr_text(node: ir.Expr) -> str:
-    from mcad2py.emit.codegen import expr_to_str  # noqa: PLC0415
     return expr_to_str(node)
 
 
@@ -1860,7 +1855,7 @@ ROW = 38.4  # one grid row in Prime's default layout, in device-independent px
 # Prime refuses to open a package without this part (found by removing parts
 # one at a time from a working sheet). It holds styles only, so one copy from
 # a Prime-saved sheet serves every generated one.
-PRESENTATION = Path(__file__).with_name("mcdx_template") / "presentation.xml"
+PRESENTATION = Path(__file__).with_name("templates") / "presentation.xml"
 
 
 def rows(region: ir.Region) -> float:
@@ -1988,13 +1983,13 @@ def write_mcdx(parts: dict[str, str | bytes], out: Path) -> None:
             zf.writestr(name, data if isinstance(data, bytes) else data.encode("utf-8"))
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="py_to_mcdx", description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file", type=Path)
-    ap.add_argument("-o", "--output", type=Path, required=True)
-    args = ap.parse_args(argv)
-    text = args.file.read_text(encoding="utf-8")
+def build_file(source: str | Path, output: str | Path) -> int:
+    """Write the worksheet for the Python file ``source``; return its region count.
+
+    Raises :class:`Refused` for input outside the supported subset, before
+    anything is written. An existing ``output`` is replaced.
+    """
+    text = Path(source).read_text(encoding="utf-8")
     try:
         try:
             regions, context = read_python(text), read_context(text)
@@ -2004,13 +1999,7 @@ def main(argv: list[str] | None = None) -> int:
             # writer gets checked IR, so an error there is a bug to see.
             raise Refused(f"an unsupported input shape ({type(exc).__name__}: {exc})") from exc
         parts = build(regions, context)
-    except (Refused, mb.Unsupported, SyntaxError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
-    write_mcdx(parts, args.output)
-    print(f"{len(regions)} regions -> {args.output}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    except (mb.Unsupported, SyntaxError) as exc:
+        raise Refused(str(exc)) from exc
+    write_mcdx(parts, Path(output))
+    return len(regions)

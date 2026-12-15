@@ -1,6 +1,6 @@
 ---
 name: read-mathcad
-description: Read, understand, and change a PTC Mathcad Prime worksheet (.mcdx). Use whenever the user references, attaches, or asks about a .mcdx file — to see its definitions, equations, units, and computed values as Python, to set an input value in the worksheet itself, or to have Mathcad Prime recompute it.
+description: Read, understand, and change a PTC Mathcad Prime worksheet (.mcdx). Use whenever the user references, attaches, or asks about a .mcdx file — to see its definitions, equations, units, and computed values as Python, to set an input value in the worksheet itself, to build a new .mcdx from Python, or to have Mathcad Prime recompute it.
 ---
 
 # Reading a Mathcad worksheet
@@ -166,6 +166,32 @@ Convert again and run it, then compare against the refreshed cache. On `trig.mcd
 `theta` moved from 34° to 45°, all 19 values agreed to the last digit. Remember the cache
 stores **base SI**, so `45 deg` reads back as `0.7853981633974483` rad — that is a match,
 not a mismatch.
+
+## Building a new worksheet from Python (experimental)
+
+To make a **new** `.mcdx`, or to restructure one beyond what the edit tools above allow, write the
+sheet as Python and build it:
+
+```bash
+python -m mcad2py.cli convert "<file.mcdx>" -f py -o sheet.py    # no --no-prints, no --trace-source
+python -m mcad2py.cli build sheet.py -o "<new.mcdx>"
+```
+
+**Warning: do not use this to edit an existing sheet.** It writes a new file with a new layout, and
+pictures, page number fields and the author's formatting are lost. Use the edit tools for a change
+to an existing sheet. `build` refuses to replace a file unless you pass `--force`; do not pass it
+to write over the user's original.
+
+Write the same flat form the converter prints, not general Python:
+
+- `x = 30 * ureg.MPa` is a definition. `print(disp(x, ureg.MPa))` straight after it shows the result.
+- A block of `# comment` lines is a text region.
+- Keep the converter's own idioms for plots, programs, matrices and solve blocks. Convert a sheet
+  that has one and copy its form.
+
+Anything else is refused with an error, and no file is written. Convert the new file back and
+compare it with your Python. The new file has **no results** until Prime calculates it: run
+`tools/recalc_mcdx.py` on it, or ask the user to open it in Prime.
 
 ## Verifying numbers (optional)
 

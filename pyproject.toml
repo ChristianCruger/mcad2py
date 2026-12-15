@@ -66,3 +66,7 @@ filterwarnings = ["ignore:FigureCanvasAgg is non-interactive"]
 # convert and execute) stay in the git repo -- see MANIFEST.in, which prunes
 # them from the sdist too.
 include = ["mcad2py*"]
+
+[tool.setuptools.package-data]
+# The styles part every worksheet `mcad2py build` writes needs.
+mcad2py = ["templates/*.xml"]

@@ -1,18 +1,18 @@
-"""The reverse converter (tools/py_to_mcdx.py) on small hand-written inputs.
+"""The reverse converter (mcad2py/build_mcdx.py) on small hand-written inputs.
 
-The fixtures' round trip covers what codegen writes; these pin the shapes a
-review found it read wrongly or let through when it should refuse.
+The fixtures' round trip covers what codegen writes; the small inputs pin the
+shapes a review found it read wrongly or let through when it should refuse.
 """
-import sys
+import re
+import textwrap
 from pathlib import Path
 
 import pytest
 
-from mcad2py import ir
+from mcad2py import build_mcdx as p
+from mcad2py import convert_file, ir
+from mcad2py.cli import main
 from mcad2py.emit.codegen import expr_to_str
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import py_to_mcdx as p  # noqa: E402
 
 
 def worksheet(text: str) -> str:
@@ -83,7 +83,7 @@ def test_malformed_input_is_an_error_not_a_traceback(tmp_path, capsys):
     src = tmp_path / "bad.py"
     # A plot's first line with no figure after it: the reader indexes past it.
     src.write_text("_domain_x = plot_domain(-10, 10)\n", encoding="utf-8")
-    assert p.main([str(src), "-o", str(tmp_path / "bad.mcdx")]) == 1
+    assert main(["build", str(src), "-o", str(tmp_path / "bad.mcdx")]) == 1
     assert "unsupported input shape" in capsys.readouterr().err
     assert not (tmp_path / "bad.mcdx").exists()
 
@@ -120,3 +120,51 @@ def test_a_conditional_operand_is_bracketed():
     node = ir.BinOp(op="add", left=ir.Number("1"), right=ir.Program(
         branches=[(ir.Name(py="c", original="c"), ir.Number("2")), (None, ir.Number("3"))]))
     assert expr_to_str(node) == "1 + (2 if c else 3)"
+
+
+REFERENCES = sorted((Path(__file__).resolve().parents[1] / "references").glob("*.mcdx"))
+
+# codegen's guard around a region whose cache holds an error. A built sheet has
+# no cache, so its conversion has the bare statement.
+_GUARD = re.compile(
+    r"^# Mathcad reports an error here: .*\ntry:\n((?:    .*\n|\n)+?)"
+    r"except Exception as _err:\n    print\('error:', _err\)\n", re.M)
+
+
+def _comparable(text: str) -> list[str]:
+    text = _GUARD.sub(lambda m: textwrap.dedent(m[1]), text)
+    return [line for line in text.splitlines() if line.strip()]
+
+
+@pytest.mark.parametrize("sheet", REFERENCES, ids=lambda f: f.stem)
+def test_round_trip(sheet, tmp_path):
+    """.mcdx -> .py -> .mcdx -> .py gives the same Python."""
+    source = tmp_path / "sheet.py"
+    first = convert_file(sheet, fmt="py")
+    source.write_text(first, encoding="utf-8")
+    built = tmp_path / sheet.name
+    assert main(["build", str(source), "-o", str(built)]) == 0
+    assert _comparable(convert_file(built, fmt="py")) == _comparable(first)
+
+
+def test_build_keeps_an_existing_file_unless_forced(tmp_path, capsys):
+    source, out = tmp_path / "sheet.py", tmp_path / "sheet.mcdx"
+    source.write_text("x = 1\n", encoding="utf-8")
+    out.write_bytes(b"original")
+    assert main(["build", str(source), "-o", str(out)]) == 1
+    assert "--force" in capsys.readouterr().err
+    assert out.read_bytes() == b"original"
+    assert main(["build", str(source), "-o", str(out), "--force"]) == 0
+    assert "x = 1" in convert_file(out, fmt="py")
+
+
+@pytest.mark.parametrize("source, output, message", [
+    ("sheet.ipynb", "sheet.mcdx", "not a .py file"),
+    ("sheet.py", "sheet.py", "must be a .mcdx file"),
+    ("missing.py", "sheet.mcdx", "No such file"),
+])
+def test_build_reports_a_wrong_path(tmp_path, capsys, source, output, message):
+    (tmp_path / "sheet.py").write_text("x = 1\n", encoding="utf-8")
+    assert main(["build", str(tmp_path / source), "-o", str(tmp_path / output), "--force"]) == 1
+    assert message in capsys.readouterr().err
+    assert (tmp_path / "sheet.py").read_text(encoding="utf-8") == "x = 1\n"

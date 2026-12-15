@@ -932,3 +932,18 @@ rewritten sheet; the byte-for-byte no-op sweep is the strongest evidence short o
 and one sheet written by this tool was confirmed by hand in Prime (see the schema note). The writable subset
 is numbers, units, `+ - * / **`, negation and names the sheet already uses — no calls, matrices,
 indices, ranges or programs, and no *new* Mathcad identifier.
+
+## tests/test_build_mcdx.py
+
+Covers `mcad2py/build_mcdx.py` and `mcad2py build`, the reverse converter.
+
+| Test | What it pins |
+|------|------|
+| `test_round_trip` (per sheet) | `.mcdx` -> `.py` -> `.mcdx` -> `.py` gives the same Python for every fixture. Blank lines are ignored, and codegen's `try` guard is taken off first: a built sheet has no cached errors |
+| `test_refused` | Python outside the flat dialect is refused, not half-read |
+| `test_malformed_input_is_an_error_not_a_traceback` | A half-matched shape gives one error line and no output file |
+| `test_build_keeps_an_existing_file_unless_forced` | The likeliest output name is the worksheet the `.py` came from |
+| `test_build_reports_a_wrong_path` | A notebook input, an output that is not a `.mcdx`, a missing file |
+
+**What these do not reach.** No Mathcad Prime runs in CI, so nothing here proves that Prime opens or
+calculates a built sheet.

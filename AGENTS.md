@@ -24,6 +24,7 @@ tree into an IR and emits Python from it.
 pip install -e .                                    # install (deps: pint, nbformat, sympy, numpy, scipy, matplotlib, Pillow; pytest for tests)
 mcad2py convert file.mcdx                           # -> file.ipynb
 mcad2py convert file.mcdx -f py -o -                # -> stdout as .py
+mcad2py build file.py -o new.mcdx                   # the reverse (experimental)
 python -m mcad2py.cli convert file.mcdx   # same, without console-script install
 pytest                                              # run the suite
 ```
@@ -58,6 +59,7 @@ When adding features, respect this boundary — parsers produce IR, backends con
 | [emit/notebook_backend.py](mcad2py/emit/notebook_backend.py) | IR→`.ipynb`; region→cell; bare last line echoes result |
 | [emit/py_backend.py](mcad2py/emit/py_backend.py) | IR→`.py`; evaluations become `print(...)` |
 | [emit/mcdx_backend.py](mcad2py/emit/mcdx_backend.py) | IR→Mathcad `math50` XML — the **write** direction, for a tool that replaces a region's math rather than one number |
+| [build_mcdx.py](mcad2py/build_mcdx.py) | The **reverse converter** behind `mcad2py build`: flat `.py` → IR (`Reader`) → a whole new `.mcdx` (`Writer`, which extends `mcdx_backend`). Prime needs the styles part in `templates/presentation.xml` |
 | [convert.py](mcad2py/convert.py) | Orchestration: `convert_file` / `convert_worksheet` |
 
 ## Confirmed Prime schema
@@ -246,6 +248,11 @@ adding support for a new XML construct.
   converting the whole edited sheet and comparing the region's expression before it writes.
   Printing every fixture expression and reading it back gives the identical IR for 1112 of 1113;
   writing a formula back unchanged is a byte no-op on 336 regions.
+- `mcad2py build` ([build_mcdx.py](mcad2py/build_mcdx.py)) is the reverse converter, and it is
+  experimental. It reads only the flat dialect `convert -f py` writes, and raises `Refused` for
+  anything else. A change to what codegen prints is therefore a change to its input: `test_round_trip`
+  in [tests/test_build_mcdx.py](tests/test_build_mcdx.py) converts, builds and converts every
+  fixture again, and must give the same Python.
 - Mathcad's `·` is scalar, matrix *and* dot product; [shapes.py](mcad2py/shapes.py) decides which by
   inferring shapes across the whole sheet, and only rewrites to `matmul` when **both** operands are
   provably arrays (never under a vectorize arrow). Give a new array-returning builtin an entry in its
