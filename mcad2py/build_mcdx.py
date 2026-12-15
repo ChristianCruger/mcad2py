@@ -49,6 +49,7 @@ import base64
 import gzip
 import io
 import itertools
+import os
 import re
 import tokenize
 import zipfile
@@ -187,6 +188,9 @@ class Reader:
         if isinstance(node, ast.Compare):
             # ``a <= e < b`` is Mathcad's chained comparison, which the parser
             # reads left-nested: ((a <= e) < b).
+            if isinstance(node.left, ast.Compare):
+                raise Refused(f"line {node.lineno}: {ast.unparse(node)!r} would read as "
+                              "a chained comparison; give the first one a name")
             left = self.expr(node.left)
             for op, right in zip(node.ops, node.comparators):
                 if type(op) not in _CMP:
@@ -981,8 +985,56 @@ def read_context(text: str) -> dict[str, list[ir.Region]]:
     return out
 
 
+# What codegen's header can import: module -> its names, or None for any.
+_IMPORTS = {"mcad2py.runtime": None, "mcad2py.units": {"ureg"},
+            "mcad2py.const": set(_CONST_BACK), "sympy": {"Symbol", "Eq"} | _SYM_COMMANDS}
+_MODULES = {"import math", "import numpy as np", "import matplotlib.pyplot as plt"}
+
+
+def check_imports(tree: ast.Module) -> None:
+    """Refuse an import codegen does not write. Imports are not regions, so a
+    name from any other one would reach the sheet with no definition."""
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            known = ast.unparse(node) in _MODULES
+        elif isinstance(node, ast.ImportFrom):
+            names = _IMPORTS.get(node.module, set())
+            known = node.level == 0 and node.module in _IMPORTS and all(
+                a.asname is None and a.name != "*" and (names is None or a.name in names)
+                for a in node.names)
+        else:
+            continue
+        if not known:
+            raise Refused(f"line {node.lineno}: {ast.unparse(node)!r} is not an import "
+                          "mcad2py writes")
+
+
+def check_names(tree: ast.Module) -> None:
+    """Refuse two Python names that would become one Mathcad name (``x`` and
+    ``x_``), and a name nothing is left of (``_``). Scopes are not told apart:
+    that refuses a little more than it must, and never merges two variables."""
+    seen: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            py = node.id
+        elif isinstance(node, ast.arg):
+            py = node.arg
+        elif isinstance(node, ast.FunctionDef):
+            py = node.name
+        else:
+            continue
+        name = mathcad_name(py)
+        if not name:
+            raise Refused(f"line {node.lineno}: {py!r} has no Mathcad name")
+        if seen.setdefault(name, py) != py:
+            raise Refused(f"line {node.lineno}: {py!r} and {seen[name]!r} are the same "
+                          f"name in Mathcad ({name})")
+
+
 def read_python(text: str) -> list[ir.Region]:
     tree = ast.parse(text)
+    check_imports(tree)
+    check_names(tree)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.Lambda)):
             plain_params(node)  # every one, nested or not: refuses the rest
@@ -1977,17 +2029,33 @@ def build(regions: list[ir.Region],
     return parts
 
 
-def write_mcdx(parts: dict[str, str | bytes], out: Path) -> None:
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+def write_mcdx(parts: dict[str, str | bytes], out: Path, force: bool = False) -> None:
+    """Write the package. ``out`` is either complete or as it was: an existing
+    file raises ``FileExistsError``, or with ``force`` is replaced in one step."""
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, data in parts.items():
             zf.writestr(name, data if isinstance(data, bytes) else data.encode("utf-8"))
+    out = out.resolve()  # through a link, so that ``force`` keeps the link
+    target = out.with_name(f"{out.name}.{os.getpid()}.tmp") if force else out
+    with open(target, "xb") as f:  # x: the file is ours, so ours to remove
+        try:
+            f.write(package.getvalue())
+            f.close()  # the last bytes can fail here, and Windows can't move an open file
+            if force:
+                os.replace(target, out)
+        except BaseException:
+            f.close()
+            target.unlink(missing_ok=True)
+            raise
 
 
-def build_file(source: str | Path, output: str | Path) -> int:
+def build_file(source: str | Path, output: str | Path, force: bool = False) -> int:
     """Write the worksheet for the Python file ``source``; return its region count.
 
     Raises :class:`Refused` for input outside the supported subset, before
-    anything is written. An existing ``output`` is replaced.
+    anything is written, and ``FileExistsError`` for an existing ``output``
+    unless ``force`` is set.
     """
     text = Path(source).read_text(encoding="utf-8")
     try:
@@ -2001,5 +2069,7 @@ def build_file(source: str | Path, output: str | Path) -> int:
         parts = build(regions, context)
     except (mb.Unsupported, SyntaxError) as exc:
         raise Refused(str(exc)) from exc
-    write_mcdx(parts, Path(output))
+    except RecursionError as exc:
+        raise Refused("an expression is nested too deeply") from exc
+    write_mcdx(parts, Path(output), force)
     return len(regions)

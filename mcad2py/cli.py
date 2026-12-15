@@ -131,12 +131,12 @@ def _run_build(args: argparse.Namespace) -> int:
         error = f"{args.input} is not a .py file (a notebook cannot be built from)"
     elif args.output.suffix.lower() != ".mcdx":
         error = f"the output must be a .mcdx file, not {args.output}"
-    elif args.output.exists() and not args.force:
-        # The likeliest name is the worksheet the .py was converted from.
-        error = f"{args.output} exists; use --force to replace it"
     if error is None:
         try:
-            count = build_file(args.input, args.output)
+            count = build_file(args.input, args.output, force=args.force)
+        except FileExistsError:
+            # The likeliest name is the worksheet the .py was converted from.
+            error = f"{args.output} exists; use --force to replace it"
         except (OSError, UnicodeDecodeError, Refused) as exc:
             error = str(exc)
     if error is not None:

@@ -3,6 +3,7 @@
 The fixtures' round trip covers what codegen writes; the small inputs pin the
 shapes a review found it read wrongly or let through when it should refuse.
 """
+import os
 import re
 import textwrap
 from pathlib import Path
@@ -73,6 +74,19 @@ def test_an_echo_is_not_merged_across_a_comment():
     "def f(x):\n    try:\n        return 1\n    except ValueError as e:\n        return 2\n",
     "x = 1\nprint(x)\ndef _residuals_x(_x):\n    x, = _x\n    return [x - (2)]\n"
     "x = solve_block(_residuals_x, [x])[0]\n",
+    # third review: two names that become one, and a name that becomes none
+    "x = 2\nx_ = 3\ny = x + x_\n",
+    "alpha = 1\nα = 2\n",
+    "f = lambda alpha, α: alpha - α\n",
+    "_ = 1\n",
+    "from math import pi as radius\nx = radius * 2\n",
+    "import math as m\nx = 1\n",
+    "from mcad2py.const import hbar as h\nx = h\n",
+    "from mcad2py.runtime import *\nx = 1\n",
+    "from sympy import pi\nx = pi\n",
+    "x = (1 < 2) < 2\n",
+    "x = '\\x00'\n",
+    "x = '\\ud800'\n",
 ])
 def test_refused(text):
     with pytest.raises((p.Refused, p.mb.Unsupported)):
@@ -168,3 +182,56 @@ def test_build_reports_a_wrong_path(tmp_path, capsys, source, output, message):
     assert main(["build", str(tmp_path / source), "-o", str(tmp_path / output), "--force"]) == 1
     assert message in capsys.readouterr().err
     assert (tmp_path / "sheet.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+@pytest.mark.parametrize("text, value", [
+    ("a < b < 2", False), ("a < (b < 2)", False), ("a <= (b < 3)", True),
+])
+def test_grouped_comparisons_keep_their_value(tmp_path, text, value):
+    source, out = tmp_path / "s.py", tmp_path / "s.mcdx"
+    source.write_text(f"a = 1\nb = 2\nx = {text}\n", encoding="utf-8")
+    assert main(["build", str(source), "-o", str(out)]) == 0
+    namespace = {}
+    exec(convert_file(out, fmt="py"), namespace)
+    assert namespace["x"] is value
+
+
+@pytest.mark.parametrize("text", [
+    "x = '\\ud800'\n",
+    "x = " + "1+" * 5000 + "1\n",
+])
+def test_a_refused_forced_build_keeps_the_old_file(tmp_path, capsys, text):
+    source, out = tmp_path / "s.py", tmp_path / "s.mcdx"
+    source.write_text(text, encoding="utf-8")
+    out.write_bytes(b"original")
+    assert main(["build", str(source), "-o", str(out), "--force"]) == 1
+    assert capsys.readouterr().err.startswith("error: ")
+    assert out.read_bytes() == b"original"
+
+
+def test_a_failed_replace_keeps_the_old_file(tmp_path, monkeypatch):
+    source, out = tmp_path / "s.py", tmp_path / "s.mcdx"
+    source.write_text("x = 1\n", encoding="utf-8")
+    out.write_bytes(b"original")
+
+    def fail(*_):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(os, "replace", fail)
+    assert main(["build", str(source), "-o", str(out), "--force"]) == 1
+    assert out.read_bytes() == b"original"
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["s.mcdx", "s.py"]
+
+
+def test_a_file_that_appears_during_the_build_is_kept(tmp_path, monkeypatch):
+    source, out = tmp_path / "s.py", tmp_path / "s.mcdx"
+    source.write_text("x = 1\n", encoding="utf-8")
+    build = p.build
+
+    def build_while_another_program_writes(*args):
+        out.write_bytes(b"theirs")
+        return build(*args)
+
+    monkeypatch.setattr(p, "build", build_while_another_program_writes)
+    assert main(["build", str(source), "-o", str(out)]) == 1
+    assert out.read_bytes() == b"theirs"

@@ -942,6 +942,8 @@ Covers `mcad2py/build_mcdx.py` and `mcad2py build`, the reverse converter.
 | `test_round_trip` (per sheet) | `.mcdx` -> `.py` -> `.mcdx` -> `.py` gives the same Python for every fixture. Blank lines are ignored, and codegen's `try` guard is taken off first: a built sheet has no cached errors |
 | `test_refused` | Python outside the flat dialect is refused, not half-read |
 | `test_malformed_input_is_an_error_not_a_traceback` | A half-matched shape gives one error line and no output file |
+| `test_grouped_comparisons_keep_their_value` | A chain and a comparison grouped on the right: the rebuilt sheet is run and the values compared. One grouped on the left is refused, since the IR holds it and the chain as the same tree |
+| `test_a_refused_forced_build_keeps_the_old_file` / `test_a_failed_replace_keeps_the_old_file` / `test_a_file_that_appears_during_the_build_is_kept` | The output is either complete or as it was |
 | `test_build_keeps_an_existing_file_unless_forced` | The likeliest output name is the worksheet the `.py` came from |
 | `test_build_reports_a_wrong_path` | A notebook input, an output that is not a `.mcdx`, a missing file |
 

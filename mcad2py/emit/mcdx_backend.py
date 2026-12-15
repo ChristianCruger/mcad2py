@@ -291,5 +291,11 @@ def _number(value: str) -> str:
     return text
 
 
+# What XML 1.0 cannot hold, escaped or not: control characters, lone surrogates.
+_NOT_XML = re.compile("[^\\t\\n\\r\\x20-\\ud7ff\\ue000-\\ufffd\\U00010000-\\U0010ffff]")
+
+
 def _escape(text: str) -> str:
+    if _NOT_XML.search(text):
+        raise Unsupported(f"{text!r} holds a character a worksheet cannot store")
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

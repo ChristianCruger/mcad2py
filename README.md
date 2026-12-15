@@ -61,8 +61,11 @@ mcad2py convert worksheet.mcdx -f py           # -> worksheet.py
 mcad2py build worksheet.py -o new.mcdx         # --force replaces an existing file
 ```
 
-- It reads the flat form that `convert -f py` writes, not arbitrary Python. Code outside that
-  form is refused with an error, and nothing is written. A notebook is not accepted.
+- It reads the flat form that `convert -f py` writes, not arbitrary Python. It refuses code it
+  does not recognise, with an error, and then writes nothing. A notebook is not accepted.
+- It translates the form of the code and does not run it, and operators get their Mathcad
+  meaning: `*` between two vectors is a dot product. Check the result, for example by
+  converting the new worksheet back to Python.
 - Convert without `--no-prints` (the `print(...)` calls become Mathcad's inline `=`) and without
   `--trace-source` (its notes become text regions).
 - The new file holds no results. Open it in Mathcad Prime to calculate it.
